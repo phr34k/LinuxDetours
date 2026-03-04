@@ -1079,7 +1079,7 @@ static DWORD detour_writable_trampoline_regions()
 {
     // Mark all of the regions as writable.
     for (PDETOUR_REGION pRegion = s_pRegions; pRegion != NULL; pRegion = pRegion->pNext) {
-        if (mprotect(detour_get_page((PBYTE)pRegion), DETOUR_REGION_SIZE, PAGE_EXECUTE_READWRITE)) {
+        if (mprotect(pRegion, DETOUR_REGION_SIZE, PAGE_EXECUTE_READWRITE)) {
             // Failed
             return -1;
         }
@@ -1091,7 +1091,7 @@ static void detour_runnable_trampoline_regions()
 {
     // Mark all of the regions as executable.
     for (PDETOUR_REGION pRegion = s_pRegions; pRegion != NULL; pRegion = pRegion->pNext) {
-        if (mprotect(detour_get_page((PBYTE)pRegion), DETOUR_REGION_SIZE, PAGE_EXECUTE_READ)) {
+        if (mprotect(pRegion, DETOUR_REGION_SIZE, PAGE_EXECUTE_READ)) {
             // Failed
         }
     }
@@ -1280,7 +1280,7 @@ static PDETOUR_TRAMPOLINE detour_alloc_trampoline(PBYTE pbTarget)
     // We need to allocate a new region.
 
     // Round pbTarget down to 64KB block.
-    pbTarget = pbTarget - (PtrToUlong(pbTarget) & 0xffff);
+    pbTarget = (PBYTE)((ULONG_PTR)pbTarget & ~(ULONG_PTR)0xffff);
 
     PVOID pbTry = NULL;
 
@@ -1342,7 +1342,7 @@ static PDETOUR_TRAMPOLINE detour_alloc_trampoline(PBYTE pbTarget)
 static void detour_free_trampoline(PDETOUR_TRAMPOLINE pTrampoline)
 {
     PDETOUR_REGION pRegion = (PDETOUR_REGION)
-        ((ULONG_PTR)pTrampoline & ~(ULONG_PTR)0xffff);
+        ((ULONG_PTR)pTrampoline & ~(ULONG_PTR)(DETOUR_REGION_SIZE - 1));
 #if defined(DETOURS_X86) || defined(DETOURS_X64) || defined(DETOURS_ARM) || defined(DETOURS_ARM64)
     if (pTrampoline->IsExecutedPtr != NULL) {
         delete pTrampoline->IsExecutedPtr;
@@ -1395,7 +1395,9 @@ static void detour_free_unused_trampoline_regions()
 
             munmap(pRegion, DETOUR_REGION_SIZE);
             //VirtualFree(pRegion, 0, MEM_RELEASE);
-            s_pRegion = NULL;
+            if (s_pRegion == pRegion) {
+                s_pRegion = NULL;
+            }
         }
         else {
             ppRegionBase = &pRegion->pNext;
@@ -1505,7 +1507,13 @@ LONG DetourTransactionAbort()
         //DWORD dwOld;
         //VirtualProtect(o->pbTarget, o->pTrampoline->cbRestore,
         //  o->dwPerm, &dwOld);
-        mprotect(detour_get_page(o->pbTarget), detour_get_page_size(), PAGE_EXECUTE_READ);
+        size_t cbTarget = o->pTrampoline ? o->pTrampoline->cbRestore : 0;
+        if (cbTarget > 0) {
+            mprotect(detour_get_page(o->pbTarget), detour_get_page((PBYTE)o->pbTarget + cbTarget - 1) != detour_get_page(o->pbTarget) ? detour_get_page_size() * 2 : detour_get_page_size(), PAGE_EXECUTE_READ);
+        }
+        else {
+            mprotect(detour_get_page(o->pbTarget), detour_get_page_size(), PAGE_EXECUTE_READ);
+        }
         if (!o->fIsRemove) {
             if (o->pTrampoline) {
                 detour_free_trampoline(o->pTrampoline);
@@ -2331,7 +2339,7 @@ LONG DetourTransactionCommitEx(_Out_opt_ PVOID **pppFailedPointer)
                 //error, handle this better
                 DETOUR_TRACE(("detours: TrampolineSize > DETOUR_TRAMPOLINE_CODE_SIZE (%08X != %08X)",
                     TrampolineSize, DETOUR_TRAMPOLINE_CODE_SIZE));
-                LOG(FATAL) << "Invalid trampoline size: " << TrampolineSize;
+                //LOG(FATAL) << "Invalid trampoline size: " << TrampolineSize;
             }
             PBYTE endOfTramp = (PBYTE)&o->pTrampoline->rbTrampolineCode;
             memcpy(endOfTramp, trampoline, TrampolineSize);
@@ -2356,7 +2364,7 @@ LONG DetourTransactionCommitEx(_Out_opt_ PVOID **pppFailedPointer)
                 //error, handle this better
                 DETOUR_TRACE(("detours: TrampolineSize > DETOUR_TRAMPOLINE_CODE_SIZE (%08X != %08X)",
                     TrampolineSize, DETOUR_TRAMPOLINE_CODE_SIZE));
-                LOG(FATAL) << "Invalid trampoline size: " << TrampolineSize;
+                //LOG(FATAL) << "Invalid trampoline size: " << TrampolineSize;
 
             }
             PBYTE endOfTramp = (PBYTE)&o->pTrampoline->rbTrampolineCode;
@@ -2398,7 +2406,7 @@ LONG DetourTransactionCommitEx(_Out_opt_ PVOID **pppFailedPointer)
                 //error, handle this better
                 DETOUR_TRACE(("detours: TrampolineSize > DETOUR_TRAMPOLINE_CODE_SIZE (%08X != %08X)",
                     TrampolineSize, DETOUR_TRAMPOLINE_CODE_SIZE));
-                LOG(FATAL) << "Invalid trampoline size: " << TrampolineSize;
+                //LOG(FATAL) << "Invalid trampoline size: " << TrampolineSize;
             }
 
             PBYTE endOfTramp = (PBYTE)&o->pTrampoline->rbTrampolineCode;
@@ -2443,7 +2451,7 @@ LONG DetourTransactionCommitEx(_Out_opt_ PVOID **pppFailedPointer)
                 //error, handle this better
                 DETOUR_TRACE(("detours: TrampolineSize > DETOUR_TRAMPOLINE_CODE_SIZE (%08X != %08X)", 
                     TrampolineSize, DETOUR_TRAMPOLINE_CODE_SIZE));
-                LOG(FATAL) << "Invalid trampoline size: " << TrampolineSize;
+                //LOG(FATAL) << "Invalid trampoline size: " << TrampolineSize;
             }
             PBYTE endOfTramp = (PBYTE)&o->pTrampoline->rbTrampolineCode;
             memcpy(endOfTramp, trampolineStart, TrampolineSize);
@@ -2593,7 +2601,11 @@ LONG DetourTransactionCommitEx(_Out_opt_ PVOID **pppFailedPointer)
     for (o = s_pPendingOperations; o != NULL;) {
 
         // We don't care if this fails, because the code is still accessible.
-        mprotect(detour_get_page(o->pbTarget), detour_get_page_size(), PAGE_EXECUTE_READ);
+        size_t cbTarget = o->pTrampoline->cbRestore;
+        mprotect(detour_get_page(o->pbTarget), detour_get_page((PBYTE)o->pbTarget + cbTarget - 1) != detour_get_page(o->pbTarget) ? detour_get_page_size() * 2 : detour_get_page_size(), PAGE_EXECUTE_READ);
+
+        detour_clear_cache(o->pbTarget, o->pbTarget + cbTarget);
+        detour_clear_cache(o->pTrampoline, (PBYTE)o->pTrampoline + sizeof(*o->pTrampoline));
 
         if (o->fIsRemove && o->pTrampoline) {
             detour_free_trampoline(o->pTrampoline);
@@ -3030,7 +3042,7 @@ LONG DetourAttachEx(_Inout_ PVOID *ppPointer,
 
     DWORD dwOld = PAGE_EXECUTE_READ;
 
-    if (mprotect(detour_get_page(pbTarget), detour_get_page_size(), PAGE_EXECUTE_READWRITE)) {
+    if (mprotect(detour_get_page(pbTarget), detour_get_page((PBYTE)pbTarget + cbTarget - 1) != detour_get_page(pbTarget) ? detour_get_page_size() * 2 : detour_get_page_size(), PAGE_EXECUTE_READWRITE)) {
         error = -1;
         DETOUR_BREAK();
         goto fail;
@@ -3187,7 +3199,7 @@ LONG DetourDetach(_Inout_ PVOID *ppPointer,
             goto fail;
         }
     }
-    if (mprotect(detour_get_page(pbTarget), detour_get_page_size(), PAGE_EXECUTE_READWRITE)) {
+    if (mprotect(detour_get_page(pbTarget), detour_get_page((PBYTE)pbTarget + cbTarget - 1) != detour_get_page(pbTarget) ? detour_get_page_size() * 2 : detour_get_page_size(), PAGE_EXECUTE_READWRITE)) {
         error = -1;
         DETOUR_BREAK();
         goto fail;
