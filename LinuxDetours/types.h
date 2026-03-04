@@ -24,6 +24,8 @@
 #include <sched.h>
 
 #include <string.h>
+#include <stdarg.h>
+#include <iostream>
 #include <sys/types.h>
 #include <sys/stat.h>
 #include <sys/ioctl.h>

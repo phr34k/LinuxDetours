@@ -625,20 +625,42 @@ LONG InterlockedCompareExchange(_Inout_ LONG *ptr, _In_ LONG nval, _In_ LONG ova
 #endif
 #define _CRT_STDIO_ARBITRARY_WIDE_SPECIFIERS 1
 
+#include <stdio.h>
+#include <stdarg.h>
+#include "limits.h"
+
 #ifndef DETOUR_TRACE
-#if DETOUR_DEBUG
+#if 1 // DETOUR_DEBUG
 #define DETOUR_TRACE(x) printf x
 #define DETOUR_BREAK()  __debugbreak()
-#include <stdio.h>
-#include "limits.h"
 #else
-#include <glog/logging.h>
-#include  <cstdarg>
-const char * ___DETOUR_TRACE(const char *format, ...);
-#define DETOUR_TRACE(x) LOG(INFO) << ___DETOUR_TRACE x
+#define DETOUR_TRACE(x)
 #define DETOUR_BREAK()
 #endif
 #endif
+
+#ifdef __cplusplus
+#include <iostream>
+#ifndef LOG
+#define LOG(x) std::cerr
+#define FATAL 1
+#define INFO 0
+#endif
+#endif
+
+#ifndef DETOUR_PBYTE_TO_PFUNC
+#define DETOURS_PFUNC_TO_PBYTE(p)  ((PBYTE)(((ULONG_PTR)(p)) & ~(ULONG_PTR)1))
+#define DETOURS_PBYTE_TO_PFUNC(p)  ((PBYTE)(((ULONG_PTR)(p)) | (ULONG_PTR)1))
+#endif
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+void detour_clear_cache(void* beg, void* end);
+#ifdef __cplusplus
+}
+#endif
+
 
 #if 1 || defined(DETOURS_IA64)
 

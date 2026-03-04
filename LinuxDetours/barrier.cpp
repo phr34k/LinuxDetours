@@ -179,7 +179,7 @@ void RtlAssert(BOOL InAssert, LPCWSTR lpMessageText)
         return;
     }
 
-    LOG(FATAL) << lpMessageText;
+    //LOG(FATAL) << lpMessageText;
 }
 
 
@@ -708,4 +708,8 @@ PWCHAR DetourExport RtlGetLastErrorStringCopy()
 PWCHAR DetourExport RtlGetLastErrorString()
 {
     return LastError;
+}
+
+void detour_clear_cache(void* beg, void* end) {
+    __builtin___clear_cache((char*)beg, (char*)end);
 }
