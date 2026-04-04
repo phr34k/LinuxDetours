@@ -630,21 +630,17 @@ LONG InterlockedCompareExchange(_Inout_ LONG *ptr, _In_ LONG nval, _In_ LONG ova
 #include "limits.h"
 
 #ifndef DETOUR_TRACE
-#if 1 // DETOUR_DEBUG
+#if DETOUR_DEBUG
 #define DETOUR_TRACE(x) printf x
 #define DETOUR_BREAK()  __debugbreak()
+#include <stdio.h>
+#include "limits.h"
 #else
-#define DETOUR_TRACE(x)
+#include <glog/logging.h>
+#include  <cstdarg>
+const char * ___DETOUR_TRACE(const char *format, ...);
+#define DETOUR_TRACE(x) LOG(INFO) << ___DETOUR_TRACE x
 #define DETOUR_BREAK()
-#endif
-#endif
-
-#ifdef __cplusplus
-#include <iostream>
-#ifndef LOG
-#define LOG(x) std::cerr
-#define FATAL 1
-#define INFO 0
 #endif
 #endif
 

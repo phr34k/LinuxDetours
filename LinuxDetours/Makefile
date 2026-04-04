@@ -3,7 +3,7 @@ UNAME_M := $(shell uname -m)
 
 CXX = clang++
 CXX_FLAGS =  -Wall -Wno-null-conversion -std=c++11 -g -O0 -fno-omit-frame-pointer -fPIC -shared
-CXX_DEFINES = -lpthread -ldl
+CXX_DEFINES = -lpthread -ldl -lglog 
 
 SOURCES = barrier.cpp detours.cpp disasm.cpp plthook_elf.cpp
 
